@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>M-Pesa Checkout • Zolivo Electromat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', system_ui, sans-serif; }
+        .mpesa-green { color: #00A651; }
+        .modal { animation: modalPop 0.3s ease forwards; }
+        @keyframes modalPop {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-200">
+    <div class="max-w-lg mx-auto min-h-screen flex flex-col">
+        
+        <!-- Header -->
+        <div class="bg-zinc-900 border-b border-zinc-800 px-6 py-5 flex items-center justify-between">
+            <div class="flex items-center gap-x-3">
+                <div class="w-10 h-10 bg-emerald-600 rounded-2xl flex items-center justify-center">
+                    <i class="fa-solid fa-mobile-alt text-white text-2xl"></i>
+                </div>
+                <div>
+                    <div class="font-bold text-xl">M-Pesa</div>
+                    <div class="text-xs text-emerald-400">Safaricom</div>
+                </div>
+            </div>
+            <button onclick="goBackToShop()" class="text-sm px-4 py-2 hover:bg-zinc-800 rounded-2xl">← Back to Shop</button>
+        </div>
+
+        <div class="flex-1 p-6">
+            
+            <!-- Order Summary -->
+            <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 mb-6">
+                <h3 class="font-semibold mb-4 flex items-center gap-x-2">
+                    <i class="fa-solid fa-receipt"></i> 
+                    Order Summary
+                </h3>
+                <div id="order-summary" class="space-y-3 text-sm"></div>
+                
+                <div class="border-t border-zinc-700 mt-5 pt-5 flex justify-between items-center">
+                    <span class="font-semibold">Total Amount</span>
+                    <span id="total-amount" class="text-3xl font-bold text-emerald-400"></span>
+                </div>
+            </div>
+
+            <!-- M-Pesa Payment Form -->
+            <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6">
+                <h3 class="font-semibold mb-4">Pay with M-Pesa</h3>
+                
+                <div class="mb-5">
+                    <label class="block text-sm text-zinc-300 mb-2">M-Pesa Registered Phone Number</label>
+                    <div class="flex">
+                        <div class="bg-zinc-800 border border-zinc-700 px-4 flex items-center rounded-l-2xl text-emerald-400">+254</div>
+                        <input type="tel" id="phone-number" value="712345678" maxlength="9"
+                               class="flex-1 bg-zinc-800 border border-zinc-700 border-l-0 px-4 py-3 rounded-r-2xl focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <p class="text-xs text-zinc-400 mt-1">Example: 712345678 (for 0712345678)</p>
+                </div>
+
+                <button onclick="initiateSTKPush()" 
+                        class="w-full py-4 bg-emerald-600 hover:bg-emerald-500 transition-all font-semibold text-lg rounded-2xl flex items-center justify-center gap-x-2">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    <span>Request M-Pesa Payment (STK Push)</span>
+                </button>
+                
+                <p class="text-center text-xs text-zinc-400 mt-3">You will receive a prompt on your phone</p>
+            </div>
+
+        </div>
+
+        <!-- Footer -->
+        <div class="p-6 text-center text-xs text-zinc-500">
+            Secure payment powered by Safaricom M-Pesa • Zolivo Electromat
+        </div>
+    </div>
+
+    <!-- STK Push Processing Modal -->
+    <div id="stk-modal" class="hidden fixed inset-0 bg-black/90 flex items-center justify-center z-50">
+        <div class="bg-zinc-900 border border-zinc-700 rounded-3xl p-8 max-w-sm w-full mx-4 modal text-center">
+            <div id="stk-content">
+                <!-- Dynamic content loaded by JS -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Load cart from localStorage (shared with your main index.html)
+        function loadCart() {
+            return JSON.parse(localStorage.getItem('zolivo_cart')) || [];
+        }
+
+        function renderOrderSummary() {
+            const cart = loadCart();
+            const summaryContainer = document.getElementById('order-summary');
+            const totalContainer = document.getElementById('total-amount');
+            
+            if (cart.length === 0) {
+                summaryContainer.innerHTML = `<p class="text-center text-zinc-400 py-4">Your cart is empty.</p>`;
+                totalContainer.textContent = 'KSh 0';
+                return;
+            }
+
+            let html = '';
+            let total = 0;
+
+            cart.forEach(item => {
+                const itemTotal = item.price * item.quantity;
+                total += itemTotal;
+                html += `
+                    <div class="flex justify-between">
+                        <div>
+                            <span class="font-medium">${item.name}</span>
+                            <span class="text-xs text-zinc-400"> × ${item.quantity}</span>
+                        </div>
+                        <span>KSh ${itemTotal.toLocaleString()}</span>
+                    </div>
+                `;
+            });
+
+            summaryContainer.innerHTML = html;
+            totalContainer.textContent = `KSh ${total.toLocaleString()}`;
+        }
+
+        function initiateSTKPush() {
+            const phoneInput = document.getElementById('phone-number').value.trim();
+            
+            if (!phoneInput || phoneInput.length < 9) {
+                alert("Please enter a valid phone number (e.g. 712345678)");
+                return;
+            }
+
+            const fullPhone = `254${phoneInput}`;
+            
+            // Show STK Push modal
+            const modal = document.getElementById('stk-modal');
+            const content = document.getElementById('stk-content');
+            
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            content.innerHTML = `
+                <div class="mb-6">
+                    <div class="w-16 h-16 mx-auto border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+                </div>
+                <h3 class="text-2xl font-bold mb-2">Sending STK Push...</h3>
+                <p class="text-zinc-300">Please wait while we send the payment request to <strong>${fullPhone}</strong></p>
+            `;
+
+            // Simulate network delay then show the prompt screen
+            setTimeout(() => {
+                content.innerHTML = `
+                    <i class="fa-solid fa-check-circle text-emerald-400 text-6xl mb-4"></i>
+                    <h3 class="text-2xl font-bold mb-2">STK Push Sent!</h3>
+                    <p class="text-zinc-300 mb-1">Check your phone <strong>${fullPhone}</strong></p>
+                    <p class="text-emerald-400 text-sm mb-6">Enter your M-Pesa PIN to complete payment</p>
+                    
+                    <div class="bg-zinc-800 rounded-2xl p-4 mb-6 text-left">
+                        <div class="text-xs text-zinc-400">Business Name</div>
+                        <div class="font-semibold">Zolivo Electromat</div>
+                        <div class="text-xs text-zinc-400 mt-2">Amount</div>
+                        <div class="font-bold text-emerald-400">${document.getElementById('total-amount').textContent}</div>
+                    </div>
+
+                    <button onclick="simulatePinEntry('${fullPhone}')" 
+                            class="w-full py-4 bg-emerald-600 hover:bg-emerald-500 rounded-2xl font-semibold">
+                        I've Entered My M-Pesa PIN
+                    </button>
+                    
+                    <button onclick="cancelPayment()" class="w-full mt-3 py-3 text-sm text-zinc-400 hover:text-white">
+                        Cancel Payment
+                    </button>
+                `;
+            }, 2200);
+        }
+
+        function simulatePinEntry(phone) {
+            const content = document.getElementById('stk-content');
+            
+            content.innerHTML = `
+                <div class="mb-6">
+                    <div class="w-16 h-16 mx-auto border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+                </div>
+                <h3 class="text-2xl font-bold mb-2">Processing Payment...</h3>
+                <p class="text-zinc-300">Please wait while we confirm your payment</p>
+            `;
+
+            setTimeout(() => {
+                // Payment successful
+                content.innerHTML = `
+                    <i class="fa-solid fa-check-circle text-emerald-400 text-7xl mb-4"></i>
+                    <h3 class="text-3xl font-bold text-emerald-400 mb-2">Payment Successful!</h3>
+                    <p class="text-zinc-300 mb-6">Thank you for shopping with Zolivo Electromat</p>
+                    
+                    <div class="bg-zinc-800 rounded-2xl p-5 text-left mb-6">
+                        <div class="flex justify-between text-sm mb-2">
+                            <span class="text-zinc-400">Transaction ID</span>
+                            <span class="font-mono font-bold">MP${Date.now().toString().slice(-12)}</span>
+                        </div>
+                        <div class="flex justify-between text-sm mb-2">
+                            <span class="text-zinc-400">Phone Number</span>
+                            <span class="font-medium">${phone}</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-zinc-400">Amount Paid</span>
+                            <span class="font-bold">${document.getElementById('total-amount').textContent}</span>
+                        </div>
+                    </div>
+
+                    <button onclick="completePayment()" 
+                            class="w-full py-4 bg-emerald-600 hover:bg-emerald-500 rounded-2xl font-semibold">
+                        Back to Shop
+                    </button>
+                `;
+            }, 1800);
+        }
+
+        function completePayment() {
+            // Clear the cart in localStorage
+            localStorage.setItem('zolivo_cart', JSON.stringify([]));
+            
+            // Close modal and redirect back to main shop
+            document.getElementById('stk-modal').classList.add('hidden');
+            alert("Payment completed successfully! Your cart has been cleared.");
+            window.location.href = "index.html";
+        }
+
+        function cancelPayment() {
+            document.getElementById('stk-modal').classList.add('hidden');
+            document.getElementById('stk-modal').classList.remove('flex');
+        }
+
+        function goBackToShop() {
+            window.location.href = "index.html";
+        }
+
+        // Initialize the page
+        function initMpesaCheckout() {
+            renderOrderSummary();
+            
+            // Pre-fill a demo phone number
+            const phoneInput = document.getElementById('phone-number');
+            if (phoneInput.value === '') {
+                phoneInput.value = '712345678';
+            }
+        }
+
+        window.onload = initMpesaCheckout;
+    </script>
+</body>
+</html>
